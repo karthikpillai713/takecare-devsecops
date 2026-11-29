@@ -1,0 +1,51 @@
+name: TakeCare DevSecOps Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  security-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install security tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install bandit pip-audit
+
+      - name: SAST - Bandit
+        run: |
+          bandit -r doctor lab labs patient pharmacy takecare \
+            -f json -o bandit-report.json || true
+
+      - name: Dependency security audit
+        run: |
+          pip-audit -r requirements.txt \
+            --format json \
+            --output pip-audit-report.json || true
+
+      - name: Build Docker image
+        run: |
+          docker build -t takecare:${{ github.sha }} .
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: takecare-security-reports
+          path: |
+            bandit-report.json
+            pip-audit-report.json
+          if-no-files-found: warn
